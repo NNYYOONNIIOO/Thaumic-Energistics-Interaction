@@ -1,0 +1,1 @@
+Adds Thaumcraft essentia display and essentia-container interaction to AE2 terminals.

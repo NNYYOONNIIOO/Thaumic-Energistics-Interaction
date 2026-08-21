@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.tei.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": [
+    "MixinAEEssentiaStack",
+    "MixinTiiActionHandler",
+    "MixinTiiActionPacket"
+  ],
+  "client": [
+    "MixinTiiTerminalInteractionHandler",
+    "MixinItemRepo",
+    "MixinSlotME",
+    "MixinInternalSlotME",
+    "MixinStackSizeRenderer"
+  ],
+  "server": [],
+  "refmap": "mixins.thaumic_energistics_interaction.refmap.json"
+}
+

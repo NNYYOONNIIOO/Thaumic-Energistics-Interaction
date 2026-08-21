@@ -1,0 +1,65 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.+'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'eclipse'
+apply plugin: 'maven-publish'
+
+version = '1.0.0'
+group = 'com.tei'
+archivesBaseName = 'thaumic_energistics_interaction'
+sourceCompatibility = targetCompatibility = compileJava.sourceCompatibility = compileJava.targetCompatibility = '1.8'
+
+minecraft {
+    mappings channel: 'snapshot', version: '20171003-1.12'
+    runs {
+        client { workingDirectory project.file('run'); property 'forge.logging.console.level', 'debug' }
+        server { workingDirectory project.file('run'); property 'forge.logging.console.level', 'debug' }
+    }
+}
+
+repositories {
+    maven { url = 'https://www.cursemaven.com' }
+    maven { url = 'https://maven.cleanroommc.com' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2859'
+    implementation(fg.deobf("curse.maven:thaumic-energistics-extended-life-849094:8416527")) {
+        transitive = false
+    }
+    implementation(fg.deobf("curse.maven:ae2-extended-life-570458:6302098")) {
+        transitive = false
+    }
+    implementation(fg.deobf("curse.maven:terminal-interaction-integration-1541790:8695847")) {
+        transitive = false
+    }
+    compile files('libs/Thaumcraft-1.12.2-6.1.BETA26.jar')
+    implementation('zone.rong:mixinbooter:11.13') { transitive = false }
+    annotationProcessor 'zone.rong:mixinbooter:11.13'
+}
+
+jar {
+    manifest {
+        attributes([
+            'MixinConfigs': 'mixins.thaumic_energistics_interaction.json',
+            'Specification-Title': 'thaumic_energistics_interaction',
+            'Specification-Vendor': 'TEI',
+            'Specification-Version': '1',
+            'Implementation-Title': project.name,
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'TEI',
+            'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")
+        ])
+    }
+}
+
+jar.finalizedBy('reobfJar')

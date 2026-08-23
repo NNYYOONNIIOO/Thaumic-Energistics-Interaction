@@ -55,17 +55,15 @@ public abstract class MixinSlotME {
             return ItemStack.EMPTY;
         }
 
-        ItemStack representation = stack.asItemStackRepresentation();
-        if (representation != null && representation.getItem() instanceof ItemDummyAspect) {
-            return representation;
-        }
-
-        IAEItemStack copy = stack.copy();
-        if (copy == null) {
+        net.minecraft.item.Item item = stack.getItem();
+        if (item != null && !(item instanceof ItemDummyAspect)) {
             return ItemStack.EMPTY;
         }
-        copy.setStackSize(1L);
-        representation = copy.asItemStackRepresentation();
+        ItemStack definition = stack.getDefinition();
+        if (definition != null && !definition.isEmpty()) {
+            return definition;
+        }
+        ItemStack representation = stack.asItemStackRepresentation();
         return representation == null ? ItemStack.EMPTY : representation;
     }
 }

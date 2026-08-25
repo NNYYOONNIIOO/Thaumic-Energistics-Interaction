@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import thaumcraft.api.aspects.Aspect;
+import thaumicenergistics.api.storage.IAEEssentiaStack;
 import thaumicenergistics.item.ItemDummyAspect;
 
 /**
@@ -42,11 +43,21 @@ public abstract class MixinSlotME {
 
     @Unique
     private Aspect tei$getEssentiaAspect(IAEItemStack stack) {
+        if (!this.tei$isEssentiaVirtual(stack)) {
+            return null;
+        }
         ItemStack representation = this.tei$getRepresentation(stack);
         if (representation.isEmpty() || !(representation.getItem() instanceof ItemDummyAspect)) {
             return null;
         }
         return ((ItemDummyAspect) representation.getItem()).getAspect(representation);
+    }
+
+    @Unique
+    private boolean tei$isEssentiaVirtual(IAEItemStack stack) {
+        return stack != null
+                && (IAEEssentiaStack.class.isInstance(stack)
+                || stack.getItem() instanceof ItemDummyAspect);
     }
 
     @Unique
@@ -56,7 +67,8 @@ public abstract class MixinSlotME {
         }
 
         net.minecraft.item.Item item = stack.getItem();
-        if (item != null && !(item instanceof ItemDummyAspect)) {
+        if (!IAEEssentiaStack.class.isInstance(stack)
+                && item != null && !(item instanceof ItemDummyAspect)) {
             return ItemStack.EMPTY;
         }
         ItemStack definition = stack.getDefinition();
@@ -67,5 +79,3 @@ public abstract class MixinSlotME {
         return representation == null ? ItemStack.EMPTY : representation;
     }
 }
-
-

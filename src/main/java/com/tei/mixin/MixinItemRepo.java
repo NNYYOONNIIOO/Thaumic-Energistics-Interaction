@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import thaumcraft.api.aspects.Aspect;
+import thaumicenergistics.api.storage.IAEEssentiaStack;
 import thaumicenergistics.item.ItemDummyAspect;
 
 import java.util.HashMap;
@@ -153,18 +154,22 @@ public abstract class MixinItemRepo {
     }
 
     private void tei$normalizeEssentiaView() {
-        if (this.view == null || this.list == null) {
+        if (this.view == null) {
             return;
         }
 
         this.tei$ensureEssentiaIndex();
+        if (this.tei$essentiaByAspect.isEmpty()) {
+            return;
+        }
 
         for (int index = 0; index < this.view.size(); index++) {
             IAEItemStack visible = this.view.get(index);
-            if (!this.tei$isEssentiaVirtual(visible)) {
+            Aspect aspect = this.tei$getEssentiaAspect(visible);
+            if (aspect == null) {
                 continue;
             }
-            IAEItemStack stored = this.tei$findStoredEssentiaStack(visible);
+            IAEItemStack stored = this.tei$essentiaByAspect.get(aspect);
             if (stored != null && stored.getStackSize() > 0L
                     && visible != null && visible.getStackSize() != stored.getStackSize()) {
                 this.view.set(index, visible.copy().setStackSize(stored.getStackSize()));
@@ -226,7 +231,8 @@ public abstract class MixinItemRepo {
         // getItem() is already part of the IAEItemStack key and is much
         // cheaper than materialising a definition for ordinary items.
         net.minecraft.item.Item item = stack.getItem();
-        if (item != null && !(item instanceof ItemDummyAspect)) {
+        if (!IAEEssentiaStack.class.isInstance(stack)
+                && item != null && !(item instanceof ItemDummyAspect)) {
             return ItemStack.EMPTY;
         }
         // AE2's item stacks expose their immutable definition directly. Using
@@ -240,11 +246,7 @@ public abstract class MixinItemRepo {
     }
 
     private Aspect tei$getEssentiaAspect(IAEItemStack stack) {
-        if (stack == null) {
-            return null;
-        }
-        net.minecraft.item.Item item = stack.getItem();
-        if (item != null && !(item instanceof ItemDummyAspect)) {
+        if (!this.tei$isEssentiaVirtual(stack)) {
             return null;
         }
         ItemStack representation = this.tei$getRepresentation(stack);
@@ -255,9 +257,8 @@ public abstract class MixinItemRepo {
     }
 
     private boolean tei$isEssentiaVirtual(IAEItemStack stack) {
-        ItemStack representation = this.tei$getRepresentation(stack);
-        return !representation.isEmpty() && representation.getItem() instanceof ItemDummyAspect;
+        return stack != null
+                && (IAEEssentiaStack.class.isInstance(stack)
+                || stack.getItem() instanceof ItemDummyAspect);
     }
 }
-
-

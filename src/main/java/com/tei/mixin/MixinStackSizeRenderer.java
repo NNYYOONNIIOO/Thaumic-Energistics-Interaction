@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import thaumicenergistics.client.gui.helpers.GenericStackSizeRenderer;
+import thaumicenergistics.api.storage.IAEEssentiaStack;
 import thaumicenergistics.item.ItemDummyAspect;
 
 /**
@@ -29,10 +30,13 @@ public abstract class MixinStackSizeRenderer {
     private void tei$renderVirtualEssentia(
             FontRenderer fontRenderer, IAEItemStack stack,
             int xPos, int yPos, CallbackInfo callback) {
+        if (stack == null || stack.getStackSize() <= 0L
+                || !this.tei$isEssentiaVirtual(stack)) {
+            return;
+        }
         ItemStack representation = this.tei$getRepresentation(stack);
         if (representation.isEmpty()
-                || !(representation.getItem() instanceof ItemDummyAspect)
-                || stack == null || stack.getStackSize() <= 0L) {
+                || !(representation.getItem() instanceof ItemDummyAspect)) {
             return;
         }
 
@@ -47,7 +51,8 @@ public abstract class MixinStackSizeRenderer {
         }
 
         net.minecraft.item.Item item = stack.getItem();
-        if (item != null && !(item instanceof ItemDummyAspect)) {
+        if (!IAEEssentiaStack.class.isInstance(stack)
+                && item != null && !(item instanceof ItemDummyAspect)) {
             return ItemStack.EMPTY;
         }
         ItemStack definition = stack.getDefinition();
@@ -57,5 +62,11 @@ public abstract class MixinStackSizeRenderer {
         ItemStack representation = stack.asItemStackRepresentation();
         return representation == null ? ItemStack.EMPTY : representation;
     }
-}
 
+    @Unique
+    private boolean tei$isEssentiaVirtual(IAEItemStack stack) {
+        return stack != null
+                && (IAEEssentiaStack.class.isInstance(stack)
+                || stack.getItem() instanceof ItemDummyAspect);
+    }
+}

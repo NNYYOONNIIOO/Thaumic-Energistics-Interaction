@@ -24,6 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.aspects.IEssentiaContainerItem;
+import thaumicenergistics.api.storage.IAEEssentiaStack;
 import thaumicenergistics.item.ItemDummyAspect;
 
 import java.util.ArrayList;
@@ -60,6 +61,10 @@ public abstract class MixinTiiTerminalInteractionHandler {
         }
         IAEItemStack aeStack = ((SlotME) slot).getAEStack();
         if (aeStack == null) {
+            return;
+        }
+        if (!IAEEssentiaStack.class.isInstance(aeStack)
+                && !(aeStack.getItem() instanceof ItemDummyAspect)) {
             return;
         }
         ItemStack representation = aeStack.asItemStackRepresentation();
@@ -244,6 +249,10 @@ public abstract class MixinTiiTerminalInteractionHandler {
         if (aeStack == null) {
             return null;
         }
+        if (!IAEEssentiaStack.class.isInstance(aeStack)
+                && !(aeStack.getItem() instanceof ItemDummyAspect)) {
+            return null;
+        }
         ItemStack representation = aeStack.asItemStackRepresentation();
         if (representation == null || representation.isEmpty()
                 || !(representation.getItem() instanceof ItemDummyAspect)) {
@@ -252,5 +261,3 @@ public abstract class MixinTiiTerminalInteractionHandler {
         return ((ItemDummyAspect) representation.getItem()).getAspect(representation);
     }
 }
-
-

@@ -3,7 +3,7 @@
     "modid": "thaumic_energistics_interaction",
     "name": "Thaumic Energistics Interaction",
     "description": "Adds Thaumcraft essentia display and essentia-container interaction to AE2 terminals.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "mcversion": "1.12.2",
     "authorList": [
       "Nyonio"

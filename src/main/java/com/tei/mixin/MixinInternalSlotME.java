@@ -2,7 +2,6 @@ package com.tei.mixin;
 
 import com.tei.integration.EssentiaDisplayAmounts;
 import appeng.api.storage.data.IAEItemStack;
-import appeng.api.storage.data.IItemList;
 import appeng.client.me.InternalSlotME;
 import appeng.client.me.ItemRepo;
 import net.minecraft.item.ItemStack;
@@ -44,10 +43,12 @@ public abstract class MixinInternalSlotME {
 
         long amount = EssentiaDisplayAmounts.get(aspect);
         if (amount <= 0L && this.repo != null) {
-            IAEItemStack stored = this.tei$findStoredEssentiaStack(
-                    this.repo.getList(), aspect);
-            if (stored != null) {
-                amount = stored.getStackSize();
+            // ItemRepo maintains an Aspect index while it rebuilds its view.
+            // Going back through the repository keeps this fallback bounded;
+            // the previous implementation scanned the complete list for every
+            // slot lookup.
+            amount = this.repo.getItemCount(visible);
+            if (amount > 0L) {
                 EssentiaDisplayAmounts.set(aspect, amount);
             }
         }
@@ -55,24 +56,6 @@ public abstract class MixinInternalSlotME {
         if (amount > 0L && visible.getStackSize() != amount) {
             callback.setReturnValue(visible.copy().setStackSize(amount));
         }
-    }
-
-    @Unique
-    private IAEItemStack tei$findStoredEssentiaStack(
-            IItemList<IAEItemStack> list, Aspect aspect) {
-        if (list == null) {
-            return null;
-        }
-
-        for (IAEItemStack candidate : list) {
-            if (candidate == null || candidate.getStackSize() <= 0L) {
-                continue;
-            }
-            if (aspect.equals(this.tei$getEssentiaAspect(candidate))) {
-                return candidate;
-            }
-        }
-        return null;
     }
 
     @Unique
@@ -101,18 +84,16 @@ public abstract class MixinInternalSlotME {
             return ItemStack.EMPTY;
         }
 
-        ItemStack representation = stack.asItemStackRepresentation();
-        if (representation != null
-                && representation.getItem() instanceof ItemDummyAspect) {
-            return representation;
-        }
-
-        IAEItemStack copy = stack.copy();
-        if (copy == null) {
+        net.minecraft.item.Item item = stack.getItem();
+        if (!IAEEssentiaStack.class.isInstance(stack)
+                && item != null && !(item instanceof ItemDummyAspect)) {
             return ItemStack.EMPTY;
         }
-        copy.setStackSize(1L);
-        representation = copy.asItemStackRepresentation();
+        ItemStack definition = stack.getDefinition();
+        if (definition != null && !definition.isEmpty()) {
+            return definition;
+        }
+        ItemStack representation = stack.asItemStackRepresentation();
         return representation == null ? ItemStack.EMPTY : representation;
     }
 }

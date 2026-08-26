@@ -33,6 +33,34 @@ public abstract class MixinItemRepo {
     @org.spongepowered.asm.mixin.Shadow
     private java.util.List<IAEItemStack> view;
 
+    /**
+     * The old implementation searched {@link #list} for every entry in
+     * {@link #view}. A large terminal therefore made updateView quadratic,
+     * and every comparison also allocated a virtual dummy-aspect stack. Keep
+     * the small set of essentia stacks indexed by Aspect instead.
+    */
+    @org.spongepowered.asm.mixin.Unique
+    private Map<Aspect, IAEItemStack> tei$essentiaByAspect;
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean tei$essentiaIndexDirty = true;
+
+    @Inject(method = "postUpdate", at = @At("RETURN"), require = 0)
+    private void tei$invalidateEssentiaIndex(
+            IAEItemStack stack, CallbackInfo callback) {
+        this.tei$essentiaIndexDirty = true;
+    }
+
+    @Inject(method = "clear", at = @At("RETURN"), require = 0)
+    private void tei$invalidateEssentiaIndexOnClear(CallbackInfo callback) {
+        this.tei$essentiaIndexDirty = true;
+    }
+
+    @Inject(method = "updateView", at = @At("HEAD"), require = 1)
+    private void tei$prepareEssentiaIndex(CallbackInfo callback) {
+        this.tei$ensureEssentiaIndex();
+    }
+
     @Redirect(
             method = "addIAE",
             at = @At(value = "INVOKE",
@@ -87,9 +115,8 @@ public abstract class MixinItemRepo {
 
     @Inject(method = "updateView", at = @At("RETURN"), require = 1)
     private void tei$restoreEssentiaViewAmounts(CallbackInfo callback) {
-        Map<Aspect, IAEItemStack> storedByAspect =
-                this.tei$recordEssentiaAmounts();
-        this.tei$normalizeEssentiaView(storedByAspect);
+        this.tei$normalizeEssentiaView();
+        this.tei$recordEssentiaAmounts();
     }
 
     @Inject(method = "getReferenceItem", at = @At("RETURN"), cancellable = true, require = 1)
@@ -114,33 +141,25 @@ public abstract class MixinItemRepo {
         }
     }
 
-    private Map<Aspect, IAEItemStack> tei$recordEssentiaAmounts() {
-        Map<Aspect, IAEItemStack> storedByAspect =
-                new HashMap<Aspect, IAEItemStack>();
+    private void tei$recordEssentiaAmounts() {
         EssentiaDisplayAmounts.clear();
-        if (this.list == null) {
-            return storedByAspect;
-        }
-
-        for (IAEItemStack candidate : this.list) {
-            if (candidate == null || candidate.getStackSize() <= 0L) {
-                continue;
+        this.tei$ensureEssentiaIndex();
+        for (Map.Entry<Aspect, IAEItemStack> entry
+                : this.tei$essentiaByAspect.entrySet()) {
+            IAEItemStack candidate = entry.getValue();
+            if (candidate != null && candidate.getStackSize() > 0L) {
+                EssentiaDisplayAmounts.set(entry.getKey(), candidate.getStackSize());
             }
-            Aspect aspect = this.tei$getEssentiaAspect(candidate);
-            if (aspect == null) {
-                continue;
-            }
-            storedByAspect.put(aspect, candidate);
-            EssentiaDisplayAmounts.set(
-                    aspect, candidate.getStackSize());
         }
-        return storedByAspect;
     }
 
-    private void tei$normalizeEssentiaView(
-            Map<Aspect, IAEItemStack> storedByAspect) {
-        if (this.view == null || storedByAspect == null
-                || storedByAspect.isEmpty()) {
+    private void tei$normalizeEssentiaView() {
+        if (this.view == null) {
+            return;
+        }
+
+        this.tei$ensureEssentiaIndex();
+        if (this.tei$essentiaByAspect.isEmpty()) {
             return;
         }
 
@@ -150,7 +169,7 @@ public abstract class MixinItemRepo {
             if (aspect == null) {
                 continue;
             }
-            IAEItemStack stored = storedByAspect.get(aspect);
+            IAEItemStack stored = this.tei$essentiaByAspect.get(aspect);
             if (stored != null && stored.getStackSize() > 0L
                     && visible != null && visible.getStackSize() != stored.getStackSize()) {
                 this.view.set(index, visible.copy().setStackSize(stored.getStackSize()));
@@ -163,28 +182,41 @@ public abstract class MixinItemRepo {
             return null;
         }
 
+        this.tei$ensureEssentiaIndex();
+
         Aspect visibleAspect = this.tei$getEssentiaAspect(visible);
-        if (visibleAspect == null) {
-            return null;
-        }
-
-        IAEItemStack precise = this.list.findPrecise(visible);
-        if (this.tei$isUsableEssentia(precise)
-                && visibleAspect.equals(this.tei$getEssentiaAspect(precise))) {
-            return precise;
-        }
-
-        for (IAEItemStack candidate : this.list) {
-            if (!this.tei$isUsableEssentia(candidate)) {
-                continue;
-            }
-
-            Aspect candidateAspect = this.tei$getEssentiaAspect(candidate);
-            if (visibleAspect.equals(candidateAspect)) {
-                return candidate;
+        if (visibleAspect != null) {
+            IAEItemStack indexed = this.tei$essentiaByAspect.get(visibleAspect);
+            if (indexed != null && indexed.getStackSize() > 0L) {
+                return indexed;
             }
         }
         return null;
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void tei$ensureEssentiaIndex() {
+        if (this.tei$essentiaByAspect == null) {
+            this.tei$essentiaByAspect = new HashMap<Aspect, IAEItemStack>();
+            this.tei$essentiaIndexDirty = true;
+        }
+        if (!this.tei$essentiaIndexDirty) {
+            return;
+        }
+
+        this.tei$essentiaByAspect.clear();
+        if (this.list != null) {
+            for (IAEItemStack candidate : this.list) {
+                if (!this.tei$isUsableEssentia(candidate)) {
+                    continue;
+                }
+                Aspect aspect = this.tei$getEssentiaAspect(candidate);
+                if (aspect != null) {
+                    this.tei$essentiaByAspect.put(aspect, candidate);
+                }
+            }
+        }
+        this.tei$essentiaIndexDirty = false;
     }
 
     private boolean tei$isUsableEssentia(IAEItemStack stack) {
@@ -196,20 +228,27 @@ public abstract class MixinItemRepo {
         if (stack == null) {
             return ItemStack.EMPTY;
         }
-        ItemStack representation = stack.asItemStackRepresentation();
-        if (representation != null && representation.getItem() instanceof ItemDummyAspect) {
-            return representation;
-        }
-        IAEItemStack copy = stack.copy();
-        if (copy == null) {
+        // getItem() is already part of the IAEItemStack key and is much
+        // cheaper than materialising a definition for ordinary items.
+        net.minecraft.item.Item item = stack.getItem();
+        if (!IAEEssentiaStack.class.isInstance(stack)
+                && item != null && !(item instanceof ItemDummyAspect)) {
             return ItemStack.EMPTY;
         }
-        copy.setStackSize(1L);
-        representation = copy.asItemStackRepresentation();
+        // AE2's item stacks expose their immutable definition directly. Using
+        // it avoids allocating a copied ItemStack for every repository entry.
+        ItemStack definition = stack.getDefinition();
+        if (definition != null && !definition.isEmpty()) {
+            return definition;
+        }
+        ItemStack representation = stack.asItemStackRepresentation();
         return representation == null ? ItemStack.EMPTY : representation;
     }
 
     private Aspect tei$getEssentiaAspect(IAEItemStack stack) {
+        if (!this.tei$isEssentiaVirtual(stack)) {
+            return null;
+        }
         ItemStack representation = this.tei$getRepresentation(stack);
         if (representation.isEmpty() || !(representation.getItem() instanceof ItemDummyAspect)) {
             return null;

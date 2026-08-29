@@ -45,6 +45,30 @@ public abstract class MixinItemRepo {
     @org.spongepowered.asm.mixin.Unique
     private boolean tei$essentiaIndexDirty = true;
 
+    /**
+     * ItemRepo uses the same parameter for findPrecise(), add(), and the
+     * subsequent merge. Normalize the method parameter once at the entry so
+     * all three operations use the same concrete Aspect-bearing AE stack.
+     */
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(
+            method = "postUpdate", at = @At("HEAD"), argsOnly = true,
+            ordinal = 0, require = 1)
+    private IAEItemStack tei$normalizeEssentiaUpdate(IAEItemStack stack) {
+        return com.tei.util.EssentiaAspectResolver.normalize(stack);
+    }
+
+    /**
+     * ItemRepo populates the visible list through its private addIAE helper.
+     * Normalize that path too, so initial view construction preserves Aspect
+     * identity just like live postUpdate calls.
+     */
+    @org.spongepowered.asm.mixin.injection.ModifyVariable(
+            method = "addIAE", at = @At("HEAD"), argsOnly = true,
+            ordinal = 0, require = 1)
+    private IAEItemStack tei$normalizeEssentiaAdd(IAEItemStack stack) {
+        return com.tei.util.EssentiaAspectResolver.normalize(stack);
+    }
+
     @Inject(method = "postUpdate", at = @At("RETURN"), require = 0)
     private void tei$invalidateEssentiaIndex(
             IAEItemStack stack, CallbackInfo callback) {
@@ -246,6 +270,10 @@ public abstract class MixinItemRepo {
     }
 
     private Aspect tei$getEssentiaAspect(IAEItemStack stack) {
+        final Aspect tei$resolvedAspect = com.tei.util.EssentiaAspectResolver.getAspect(stack);
+        if (tei$resolvedAspect != null) {
+            return tei$resolvedAspect;
+        }
         if (!this.tei$isEssentiaVirtual(stack)) {
             return null;
         }

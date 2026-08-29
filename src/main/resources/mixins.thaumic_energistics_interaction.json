@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_8",
   "mixins": [
     "MixinAEEssentiaStack",
+    "MixinResourceFakeMonitor",
     "MixinTiiActionHandler",
     "MixinTiiActionPacket"
   ],
@@ -18,4 +19,3 @@
   "server": [],
   "refmap": "mixins.thaumic_energistics_interaction.refmap.json"
 }
-

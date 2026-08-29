@@ -67,14 +67,16 @@ public abstract class MixinTiiTerminalInteractionHandler {
                 && !(aeStack.getItem() instanceof ItemDummyAspect)) {
             return;
         }
-        ItemStack representation = aeStack.asItemStackRepresentation();
-        if (representation.isEmpty()
-                || !(representation.getItem() instanceof ItemDummyAspect)) {
+        Aspect aspect = com.tei.util.EssentiaAspectResolver.getAspect(aeStack);
+        if (aspect == null) {
             return;
         }
-        if (EssentiaPacketType.INSTANCE.isPacket(representation)) {
+        ItemStack representation = aeStack.asItemStackRepresentation();
+        if (!representation.isEmpty() && representation.getItem() instanceof ItemDummyAspect
+                && EssentiaPacketType.INSTANCE.isPacket(representation)) {
             EssentiaIntegrationContext.setResource(representation);
         }
+        EssentiaIntegrationContext.setAspect(aspect);
     }
 
     /**
@@ -237,6 +239,7 @@ public abstract class MixinTiiTerminalInteractionHandler {
     }
 
     private Aspect tei$getHoveredAspect() {
+
         Minecraft minecraft = Minecraft.getMinecraft();
         if (!(minecraft.currentScreen instanceof GuiContainer)) {
             return null;
@@ -246,6 +249,10 @@ public abstract class MixinTiiTerminalInteractionHandler {
             return null;
         }
         IAEItemStack aeStack = ((SlotME) slot).getAEStack();
+        final Aspect tei$resolvedAspect = com.tei.util.EssentiaAspectResolver.getAspect(aeStack);
+        if (tei$resolvedAspect != null) {
+            return tei$resolvedAspect;
+        }
         if (aeStack == null) {
             return null;
         }

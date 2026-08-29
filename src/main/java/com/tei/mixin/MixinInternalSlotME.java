@@ -60,6 +60,10 @@ public abstract class MixinInternalSlotME {
 
     @Unique
     private Aspect tei$getEssentiaAspect(IAEItemStack stack) {
+        final Aspect tei$resolvedAspect = com.tei.util.EssentiaAspectResolver.getAspect(stack);
+        if (tei$resolvedAspect != null) {
+            return tei$resolvedAspect;
+        }
         if (!this.tei$isEssentiaVirtual(stack)) {
             return null;
         }

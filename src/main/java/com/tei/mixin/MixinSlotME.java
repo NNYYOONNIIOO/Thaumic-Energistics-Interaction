@@ -43,12 +43,12 @@ public abstract class MixinSlotME {
 
     @Unique
     private Aspect tei$getEssentiaAspect(IAEItemStack stack) {
+        if (!this.tei$isEssentiaVirtual(stack)) {
+            return null;
+        }
         final Aspect tei$resolvedAspect = com.tei.util.EssentiaAspectResolver.getAspect(stack);
         if (tei$resolvedAspect != null) {
             return tei$resolvedAspect;
-        }
-        if (!this.tei$isEssentiaVirtual(stack)) {
-            return null;
         }
         ItemStack representation = this.tei$getRepresentation(stack);
         if (representation.isEmpty() || !(representation.getItem() instanceof ItemDummyAspect)) {

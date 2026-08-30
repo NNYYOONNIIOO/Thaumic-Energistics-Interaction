@@ -249,16 +249,14 @@ public abstract class MixinTiiTerminalInteractionHandler {
             return null;
         }
         IAEItemStack aeStack = ((SlotME) slot).getAEStack();
+        if (aeStack == null
+                || (!IAEEssentiaStack.class.isInstance(aeStack)
+                && !(aeStack.getItem() instanceof ItemDummyAspect))) {
+            return null;
+        }
         final Aspect tei$resolvedAspect = com.tei.util.EssentiaAspectResolver.getAspect(aeStack);
         if (tei$resolvedAspect != null) {
             return tei$resolvedAspect;
-        }
-        if (aeStack == null) {
-            return null;
-        }
-        if (!IAEEssentiaStack.class.isInstance(aeStack)
-                && !(aeStack.getItem() instanceof ItemDummyAspect)) {
-            return null;
         }
         ItemStack representation = aeStack.asItemStackRepresentation();
         if (representation == null || representation.isEmpty()

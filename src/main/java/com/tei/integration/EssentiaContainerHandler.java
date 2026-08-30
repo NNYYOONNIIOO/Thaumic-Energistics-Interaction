@@ -1,6 +1,7 @@
 package com.tei.integration;
 
 import appeng.api.networking.security.IActionSource;
+import com.tei.config.TEIConfig;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
@@ -19,19 +20,6 @@ import java.util.Locale;
 /** Bridges Thaumcraft essentia containers to TII's amount-only container API. */
 public final class EssentiaContainerHandler implements nyonio.terminal_interaction_integration.api.IContainerHandler {
     public static final EssentiaContainerHandler INSTANCE = new EssentiaContainerHandler();
-
-    private static final String[] PREFERRED_EMPTY_CONTAINERS = {
-            "thaumcraft:phial",
-            "thaumcraft:jar_normal",
-            "thaumcraft:jar"
-    };
-
-    // Thaumic Additions stores the capacity on its jar block. Its item block
-    // still implements IEssentiaContainerItem through the addon mixin, so use
-    // the source-defined capacities explicitly instead of falling back to the
-    // 250 essentia compatibility value.
-    private static final Map<String, Long> KNOWN_CONTAINER_CAPACITIES =
-            createKnownContainerCapacities();
 
     private static final String[] CAPACITY_METHOD_NAMES = {
             "getMaxCapacity",
@@ -71,7 +59,8 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
                 || !(container.getItem() instanceof IEssentiaContainerItem)) {
             return false;
         }
-        return getAspectTypeCount(container) <= 1;
+        return TEIConfig.isInteractiveItem(container)
+                && getAspectTypeCount(container) <= 1;
     }
 
     @Override
@@ -96,9 +85,9 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
             return 0L;
         }
 
-        long known = this.findKnownContainerCapacity(container);
-        if (known > 0L) {
-            return known;
+        long configured = TEIConfig.getContainerCapacity(container);
+        if (configured > 0L) {
+            return this.limitCapacity(configured, container);
         }
 
         // Prefer the same capacity map used by Thaumic Energistics' own
@@ -106,9 +95,10 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
         // Thaumcraft, and addon containers.
         Map<String, Integer> capacities =
                 ThEApi.instance().config().essentiaContainerCapacity();
-        long configured = this.findConfiguredCapacity(container, capacities);
-        if (configured > 0L) {
-            return configured;
+        long configuredByThaumicEnergistics =
+                this.findConfiguredCapacity(container, capacities);
+        if (configuredByThaumicEnergistics > 0L) {
+            return this.limitCapacity(configuredByThaumicEnergistics, container);
         }
 
         // IEssentiaContainerItem has no capacity method in the Thaumcraft API.
@@ -117,34 +107,18 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
         // rather than identifying addon items one by one.
         long discovered = this.discoverContainerCapacity(container);
         if (discovered > 0L) {
-            return discovered;
+            return this.limitCapacity(discovered, container);
         }
 
-        // Keep unknown IEssentiaContainerItem implementations interactive.
-        // If an already-filled stack proves a larger limit, never reduce it to
-        // the compatibility default.
-        return Math.max(250L, this.getStoredAmount(container));
+        // Keep unknown configured implementations interactive. If an already
+        // filled stack proves a larger limit, never reduce it below its amount.
+        return 0L;
     }
 
-    private long findKnownContainerCapacity(ItemStack container) {
-        ResourceLocation name = container.getItem().getRegistryName();
-        if (name == null) {
-            return 0L;
-        }
-        Long capacity = KNOWN_CONTAINER_CAPACITIES.get(
-                name.toString().toLowerCase(Locale.ROOT));
-        return capacity == null ? 0L : capacity.longValue();
-    }
-
-    private static Map<String, Long> createKnownContainerCapacities() {
-        Map<String, Long> capacities = new java.util.HashMap<String, Long>();
-        capacities.put("thaumadditions:jar_brass", 275L);
-        capacities.put("thaumadditions:jar_thaumium", 350L);
-        capacities.put("thaumadditions:jar_eldritch", 500L);
-        capacities.put("thaumadditions:jar_mithrillium", 1000L);
-        capacities.put("thaumadditions:jar_adaminite", 2000L);
-        capacities.put("thaumadditions:jar_mithminite", 4000L);
-        return capacities;
+    private long limitCapacity(long capacity, ItemStack container) {
+        long maximum = TEIConfig.getMaxEssentiaCapacity();
+        long limited = Math.min(Math.max(1L, capacity), maximum);
+        return Math.max(limited, this.getStoredAmount(container));
     }
 
     @Override
@@ -201,8 +175,8 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
         if (!held.isEmpty() && canHandle(held) && getStoredAmount(held) == 0L) {
             return held;
         }
-        for (String id : PREFERRED_EMPTY_CONTAINERS) {
-            ItemStack candidate = emptyStack(id);
+        for (String selector : TEIConfig.getConfiguredContainerSelectors()) {
+            ItemStack candidate = emptyStack(selector);
             if (!candidate.isEmpty()) {
                 return candidate;
             }
@@ -220,11 +194,32 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
     }
 
     private static ItemStack emptyStack(String id) {
-        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(id));
+        if (id == null || id.trim().isEmpty() || "*".equals(id.trim())) {
+            return ItemStack.EMPTY;
+        }
+        String selector = id.trim();
+        int metadata = 0;
+        int separator = Math.max(selector.lastIndexOf('@'), selector.lastIndexOf('#'));
+        if (separator < 0) {
+            int firstColon = selector.indexOf(':');
+            int lastColon = selector.lastIndexOf(':');
+            if (firstColon >= 0 && lastColon > firstColon) {
+                separator = lastColon;
+            }
+        }
+        if (separator > 0 && separator < selector.length() - 1) {
+            try {
+                metadata = Integer.parseInt(selector.substring(separator + 1));
+                selector = selector.substring(0, separator);
+            } catch (NumberFormatException ignored) {
+                return ItemStack.EMPTY;
+            }
+        }
+        Item item = ForgeRegistries.ITEMS.getValue(new ResourceLocation(selector));
         if (item == null) {
             return ItemStack.EMPTY;
         }
-        ItemStack candidate = new ItemStack(item, 1, 0);
+        ItemStack candidate = new ItemStack(item, 1, metadata);
         return canBeEmpty(candidate) ? candidate : ItemStack.EMPTY;
     }
 
@@ -367,7 +362,10 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
         }
 
         long knownGood = 0L;
-        long request = 250L;
+        long request = Math.min(
+                Math.max(1L, TEIConfig.getContainerCapacity(container)),
+                TEIConfig.getMaxEssentiaCapacity());
+        request = Math.max(1L, request);
         while (true) {
             long observed = this.probeAmount(container, aspect, request);
             if (observed <= 0L) {
@@ -558,5 +556,3 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
         return result;
     }
 }
-
-

@@ -17,6 +17,13 @@ public final class EssentiaAspectResolver {
             return null;
         }
 
+        // Ordinary AE2 item stacks are not essentia. Keep them out of the
+        // representation/definition path used by the terminal render loop.
+        if (!IAEEssentiaStack.class.isInstance(stack)
+                && !(stack.getItem() instanceof ItemDummyAspect)) {
+            return null;
+        }
+
         if (IAEEssentiaStack.class.isInstance(stack)) {
             try {
                 final Aspect aspect = ((IAEEssentiaStack) (Object) stack).getAspect();

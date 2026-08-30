@@ -1,5 +1,6 @@
 package com.tei;
 
+import com.tei.config.TEIConfig;
 import com.tei.integration.EssentiaVirtualFluid;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -19,6 +20,7 @@ public final class TEIMod {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
+        TEIConfig.load(event.getSuggestedConfigurationFile());
         EssentiaVirtualFluid.register();
     }
 }

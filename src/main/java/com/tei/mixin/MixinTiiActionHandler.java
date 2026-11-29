@@ -1,7 +1,15 @@
 package com.tei.mixin;
 
+import appeng.api.networking.security.IActionHost;
+import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.storage.IStorageGrid;
+import appeng.container.implementations.ContainerMEMonitorable;
+import appeng.me.helpers.PlayerSource;
 import com.tei.integration.EssentiaIntegrationContext;
+import com.tei.integration.EssentiaNetworkAccess;
+import com.tei.integration.EssentiaPacketType;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import nyonio.terminal_interaction_integration.network.CPacketMEMonitorableAction;
@@ -49,7 +57,8 @@ public abstract class MixinTiiActionHandler {
         EssentiaIntegrationContext.clearHeldContainer();
     }
 
-    @Inject(method = "handleCustomOperate", at = @At("HEAD"), require = 0)
+    @Inject(method = "handleCustomOperate", at = @At("HEAD"),
+            cancellable = true, require = 0)
     private static void tei$captureOperate(
             CPacketMEMonitorableAction message, EntityPlayerMP player, CallbackInfo callback) {
         NBTTagCompound object = getObject(message);
@@ -57,12 +66,25 @@ public abstract class MixinTiiActionHandler {
             if (!captureAspectTag(object)) {
                 capture(object);
             }
+            if (EssentiaPacketType.NAME.equals(object.getString("packetType"))
+                    && !tei$beginEssentiaOutput(player)) {
+                EssentiaIntegrationContext.clearOutputOperation();
+                EssentiaIntegrationContext.clear();
+                callback.cancel();
+            }
         }
     }
 
     @Inject(method = "handleCustomOperate", at = @At("RETURN"), require = 0)
     private static void tei$clearOperate(
             CPacketMEMonitorableAction message, EntityPlayerMP player, CallbackInfo callback) {
+        if (EssentiaIntegrationContext.isOutputContainerReserved()
+                && !EssentiaIntegrationContext.isOutputCommitted()) {
+            EssentiaNetworkAccess.returnEmptyPhial(
+                    EssentiaIntegrationContext.getOutputGrid(),
+                    EssentiaIntegrationContext.getOutputSource());
+        }
+        EssentiaIntegrationContext.clearOutputOperation();
         EssentiaIntegrationContext.clear();
     }
 
@@ -88,6 +110,37 @@ public abstract class MixinTiiActionHandler {
         return true;
     }
 
+    @Unique
+    private static boolean tei$beginEssentiaOutput(EntityPlayerMP player) {
+        if (player == null || !player.inventory.getItemStack().isEmpty()) {
+            return false;
+        }
+        Container open = player.openContainer;
+        if (!(open instanceof ContainerMEMonitorable)) {
+            return false;
+        }
+        try {
+            ContainerMEMonitorable monitorable = (ContainerMEMonitorable) open;
+            IStorageGrid storage = monitorable.getNetworkNode().getGrid()
+                    .getCache(IStorageGrid.class);
+            IActionSource source = new PlayerSource(
+                    player, (IActionHost) monitorable.getTarget());
+            if (storage == null) {
+                return false;
+            }
+            EssentiaIntegrationContext.beginOutputOperation(storage, source);
+            if (!EssentiaNetworkAccess.consumeEmptyPhial(storage, source)) {
+                EssentiaIntegrationContext.clearOutputOperation();
+                return false;
+            }
+            EssentiaIntegrationContext.markOutputContainerReserved();
+            return true;
+        } catch (RuntimeException ignored) {
+            EssentiaIntegrationContext.clearOutputOperation();
+            return false;
+        }
+    }
+
     private static NBTTagCompound getObject(CPacketMEMonitorableAction message) {
         if (message == null) {
             return null;
@@ -102,5 +155,3 @@ public abstract class MixinTiiActionHandler {
     }
 
 }
-
-

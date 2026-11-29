@@ -45,6 +45,9 @@ public abstract class MixinItemRepo {
     @org.spongepowered.asm.mixin.Unique
     private boolean tei$essentiaIndexDirty = true;
 
+    @org.spongepowered.asm.mixin.Unique
+    private boolean tei$essentiaAmountsDirty = true;
+
     /**
      * ItemRepo uses the same parameter for findPrecise(), add(), and the
      * subsequent merge. Normalize the method parameter once at the entry so
@@ -72,17 +75,16 @@ public abstract class MixinItemRepo {
     @Inject(method = "postUpdate", at = @At("RETURN"), require = 0)
     private void tei$invalidateEssentiaIndex(
             IAEItemStack stack, CallbackInfo callback) {
-        this.tei$essentiaIndexDirty = true;
+        if (this.tei$isEssentiaVirtual(stack)) {
+            this.tei$essentiaIndexDirty = true;
+            this.tei$essentiaAmountsDirty = true;
+        }
     }
 
     @Inject(method = "clear", at = @At("RETURN"), require = 0)
     private void tei$invalidateEssentiaIndexOnClear(CallbackInfo callback) {
         this.tei$essentiaIndexDirty = true;
-    }
-
-    @Inject(method = "updateView", at = @At("HEAD"), require = 1)
-    private void tei$prepareEssentiaIndex(CallbackInfo callback) {
-        this.tei$ensureEssentiaIndex();
+        this.tei$essentiaAmountsDirty = true;
     }
 
     @Redirect(
@@ -137,10 +139,20 @@ public abstract class MixinItemRepo {
         return value;
     }
 
-    @Inject(method = "updateView", at = @At("RETURN"), require = 1)
+    // List.sort is reached only when AE2 actually rebuilds its view. An
+    // unchanged updateView (including while Shift freezes it) does no scan.
+    @Inject(method = "updateView", at = @At(value = "INVOKE",
+            target = "Ljava/util/List;sort(Ljava/util/Comparator;)V",
+            shift = At.Shift.AFTER), require = 1)
     private void tei$restoreEssentiaViewAmounts(CallbackInfo callback) {
         this.tei$normalizeEssentiaView();
-        this.tei$recordEssentiaAmounts();
+    }
+
+    @Inject(method = "updateView", at = @At("RETURN"), require = 1)
+    private void tei$publishEssentiaAmounts(CallbackInfo callback) {
+        if (this.tei$essentiaAmountsDirty || !EssentiaDisplayAmounts.isOwner(this)) {
+            this.tei$recordEssentiaAmounts();
+        }
     }
 
     @Inject(method = "getReferenceItem", at = @At("RETURN"), cancellable = true, require = 1)
@@ -166,8 +178,8 @@ public abstract class MixinItemRepo {
     }
 
     private void tei$recordEssentiaAmounts() {
-        EssentiaDisplayAmounts.clear();
         this.tei$ensureEssentiaIndex();
+        EssentiaDisplayAmounts.clear(this);
         for (Map.Entry<Aspect, IAEItemStack> entry
                 : this.tei$essentiaByAspect.entrySet()) {
             IAEItemStack candidate = entry.getValue();
@@ -175,6 +187,7 @@ public abstract class MixinItemRepo {
                 EssentiaDisplayAmounts.set(entry.getKey(), candidate.getStackSize());
             }
         }
+        this.tei$essentiaAmountsDirty = false;
     }
 
     private void tei$normalizeEssentiaView() {
@@ -202,14 +215,14 @@ public abstract class MixinItemRepo {
     }
 
     private IAEItemStack tei$findStoredEssentiaStack(IAEItemStack visible) {
-        if (visible == null || this.list == null) {
+        // A normal slot lookup must not rebuild a dirty essentia index.
+        if (!this.tei$isEssentiaVirtual(visible) || this.list == null) {
             return null;
         }
 
-        this.tei$ensureEssentiaIndex();
-
         Aspect visibleAspect = this.tei$getEssentiaAspect(visible);
         if (visibleAspect != null) {
+            this.tei$ensureEssentiaIndex();
             IAEItemStack indexed = this.tei$essentiaByAspect.get(visibleAspect);
             if (indexed != null && indexed.getStackSize() > 0L) {
                 return indexed;

@@ -1,5 +1,7 @@
 package com.tei.integration;
 
+import appeng.api.networking.security.IActionSource;
+import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.data.IAEStack;
 import net.minecraft.item.ItemStack;
 import thaumcraft.api.aspects.Aspect;
@@ -13,6 +15,14 @@ public final class EssentiaIntegrationContext {
     private static final ThreadLocal<Aspect> ASPECT = new ThreadLocal<Aspect>();
     private static final ThreadLocal<ItemStack> RESOURCE = new ThreadLocal<ItemStack>();
     private static final ThreadLocal<ItemStack> HELD_CONTAINER = new ThreadLocal<ItemStack>();
+    private static final ThreadLocal<IStorageGrid> OUTPUT_GRID =
+            new ThreadLocal<IStorageGrid>();
+    private static final ThreadLocal<IActionSource> OUTPUT_SOURCE =
+            new ThreadLocal<IActionSource>();
+    private static final ThreadLocal<Boolean> OUTPUT_RESERVED =
+            new ThreadLocal<Boolean>();
+    private static final ThreadLocal<Boolean> OUTPUT_COMMITTED =
+            new ThreadLocal<Boolean>();
 
     private EssentiaIntegrationContext() {
     }
@@ -105,6 +115,55 @@ public final class EssentiaIntegrationContext {
         ASPECT.remove();
         RESOURCE.remove();
     }
+
+    public static void beginOutputOperation(IStorageGrid grid, IActionSource source) {
+        if (grid == null || source == null) {
+            clearOutputOperation();
+            return;
+        }
+        OUTPUT_GRID.set(grid);
+        OUTPUT_SOURCE.set(source);
+        OUTPUT_RESERVED.remove();
+        OUTPUT_COMMITTED.remove();
+    }
+
+    public static IStorageGrid getOutputGrid() {
+        return OUTPUT_GRID.get();
+    }
+
+    public static IActionSource getOutputSource() {
+        return OUTPUT_SOURCE.get();
+    }
+
+    public static boolean isOutputOperation() {
+        return OUTPUT_GRID.get() != null && OUTPUT_SOURCE.get() != null;
+    }
+
+    public static boolean isOutputContainerReserved() {
+        return Boolean.TRUE.equals(OUTPUT_RESERVED.get());
+    }
+
+    public static void markOutputContainerReserved() {
+        if (isOutputOperation()) {
+            OUTPUT_RESERVED.set(Boolean.TRUE);
+        }
+    }
+
+    public static boolean isOutputCommitted() {
+        return Boolean.TRUE.equals(OUTPUT_COMMITTED.get());
+    }
+
+    public static void markOutputCommitted() {
+        if (isOutputOperation()) {
+            OUTPUT_COMMITTED.set(Boolean.TRUE);
+        }
+    }
+
+    public static void clearOutputOperation() {
+        OUTPUT_GRID.remove();
+        OUTPUT_SOURCE.remove();
+        OUTPUT_RESERVED.remove();
+        OUTPUT_COMMITTED.remove();
+    }
+
 }
-
-

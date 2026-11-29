@@ -140,6 +140,10 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
 
     @Override
     public long inject(ItemStack container, long amount, IActionSource source) {
+        if (EssentiaIntegrationContext.isOutputOperation()
+                && !isThaumcraftPhial(container)) {
+            return 0;
+        }
         if (!canHandle(container) || amount <= 0) {
             return 0;
         }
@@ -161,6 +165,9 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
         AspectList old = getAspects(container);
         EssentiaIntegrationContext.setAspect(aspect);
         setAspects(container, copyWithDelta(old, aspect, moved));
+        if (EssentiaIntegrationContext.isOutputOperation()) {
+            EssentiaIntegrationContext.markOutputCommitted();
+        }
         return moved;
     }
 
@@ -171,6 +178,14 @@ public final class EssentiaContainerHandler implements nyonio.terminal_interacti
 
     @Override
     public ItemStack getEmptyContainer() {
+        if (EssentiaIntegrationContext.isOutputOperation()) {
+            if (!EssentiaIntegrationContext.isOutputContainerReserved()) {
+                return ItemStack.EMPTY;
+            }
+            Item phial = ForgeRegistries.ITEMS.getValue(
+                    new ResourceLocation("thaumcraft", "phial"));
+            return phial == null ? ItemStack.EMPTY : new ItemStack(phial, 1, 0);
+        }
         ItemStack held = EssentiaIntegrationContext.getHeldContainer();
         if (!held.isEmpty() && canHandle(held) && getStoredAmount(held) == 0L) {
             return held;
